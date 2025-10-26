@@ -1,4 +1,4 @@
-import { BlogDocument } from '../infrastructure/schemas/blog.schema';
+import { BlogEntity } from '../infrastructure/entities/blog.entity';
 
 export class BlogViewDto {
   id!: string;
@@ -6,11 +6,11 @@ export class BlogViewDto {
   description!: string;
   websiteUrl!: string;
   isMembership!: boolean;
-  createdAt!: string;
+  createdAt!: Date;
 
-  static mapToView(blog: BlogDocument): BlogViewDto {
+  static mapToView(blog: BlogEntity): BlogViewDto {
     const dto = new BlogViewDto();
-    dto.id = blog._id.toString();
+    dto.id = blog.id.toString();
     dto.name = blog.name;
     dto.description = blog.description;
     dto.isMembership = blog.isMembership;

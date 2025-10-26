@@ -1,6 +1,6 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { UsersRepository } from '../../infrastructure/repositories/users.repository';
-import { UserDocument } from '../../infrastructure/schemas/user.schema';
+import { UserEntity } from '../../infrastructure/entities/user.entity';
 
 export class SetConfirmationEmailCommand {
   constructor(public readonly confirmationCode: string) {}
@@ -15,23 +15,24 @@ export class SetConfirmationEmailHandler
   async execute(command: SetConfirmationEmailCommand): Promise<boolean> {
     const { confirmationCode } = command;
 
-    const user = (await this.usersRepository.findByConfirmationCode(
-      confirmationCode,
-    )) as UserDocument;
-    if (!user || user.emailConfirmation.isConfirmed) {
-      return false;
-    }
+    const user: UserEntity | null =
+      await this.usersRepository.findByConfirmationCode(confirmationCode);
 
-    const recovery = user.emailConfirmation;
+    if (!user) return false;
+
+    const emailConfirmation = user.emailConfirmation;
     if (
-      confirmationCode !== recovery.confirmationCode ||
-      (recovery.expirationDate && recovery.expirationDate < new Date())
+      emailConfirmation.isConfirmed ||
+      emailConfirmation.confirmationCode !== confirmationCode ||
+      (emailConfirmation.expirationDate &&
+        emailConfirmation.expirationDate < new Date())
     ) {
       return false;
     }
 
-    user.setEmailConfirmation();
-    await user.save();
+    emailConfirmation.isConfirmed = true;
+    await this.usersRepository.save(user);
+
     return true;
   }
 }

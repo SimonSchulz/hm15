@@ -6,16 +6,17 @@ import {
   Req,
   UseGuards,
   HttpCode,
+  NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import type { Request } from 'express';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { RefreshTokenGuard } from '../../auth/guards/bearer/refresh.guard';
 import { GetAllSessionsQuery } from '../application/query/get-all-sessions.usecase';
 import { DeleteOtherSessionsCommand } from '../application/session-usecases/delete-other-sessions.usecase';
 import { GetSessionByDeviceQuery } from '../application/query/get-session-by-device.usecase';
 import { DeleteSessionByDeviceCommand } from '../application/session-usecases/delete-session.usecase';
-import { SessionDevice } from '../infrastructure/schemas/session-device.schema';
+import { SessionDeviceEntity } from '../infrastructure/entities/session-device.entity';
 import { CurrentDevice } from '../../../core/decorators/transform/extract-device-from-token';
 import { SkipThrottle } from '@nestjs/throttler';
 
@@ -33,10 +34,10 @@ export class SessionsController {
     @Req() req: Request,
     @CurrentDevice() device: { userId: string; deviceId: string },
   ) {
-    const sessions: SessionDevice[] = await this.queryBus.execute(
+    const sessions: SessionDeviceEntity[] = await this.queryBus.execute(
       new GetAllSessionsQuery(device.userId),
     );
-    return sessions.map((s: SessionDevice) => ({
+    return sessions.map((s: SessionDeviceEntity) => ({
       ip: s.ip,
       title: s.title,
       lastActiveDate: s.lastActiveDate,
@@ -62,7 +63,7 @@ export class SessionsController {
     @Param('deviceId') deviceId: string,
     @CurrentDevice() device: { userId: string; deviceId: string },
   ) {
-    const session: SessionDevice | null = await this.queryBus.execute(
+    const session: SessionDeviceEntity | null = await this.queryBus.execute(
       new GetSessionByDeviceQuery(deviceId),
     );
     if (!session) throw new NotFoundException('Session not found');

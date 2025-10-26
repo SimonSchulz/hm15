@@ -13,9 +13,11 @@ export class GetLikesInfoHandler
   async execute(command: GetLikesInfoCommand): Promise<LikesInfo> {
     const { targetId, userId } = command;
     const [likesCount, dislikesCount, myStatus] = await Promise.all([
-      this.likesRepo.countLikes(targetId, LikeStatus.Like),
-      this.likesRepo.countLikes(targetId, LikeStatus.Dislike),
-      userId ? this.likesRepo.getUserStatus(userId, targetId) : LikeStatus.None,
+      this.likesRepo.countCommentLikes(targetId, LikeStatus.Like),
+      this.likesRepo.countCommentLikes(targetId, LikeStatus.Dislike),
+      userId
+        ? this.likesRepo.getCommentUserStatus(userId, targetId)
+        : LikeStatus.None,
     ]);
     return { likesCount, dislikesCount, myStatus };
   }

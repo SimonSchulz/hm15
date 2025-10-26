@@ -14,7 +14,6 @@ export class BaseQueryParams {
   @Min(1)
   pageSize: number = 10;
   @IsOptional()
-  @IsEnum(SortDirection)
   sortDirection: SortDirection = SortDirection.Desc;
 
   calculateSkip() {

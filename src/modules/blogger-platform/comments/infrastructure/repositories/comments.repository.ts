@@ -1,35 +1,31 @@
-import { Model } from 'mongoose';
-import { InjectModel } from '@nestjs/mongoose';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { CommentDocument, CommentModel } from '../schemas/comment.schema';
-import { CommentEntity } from '../../domain/entities/comment.entity';
+import { DataSource, Repository } from 'typeorm';
 import { CommentInputDto } from '../../dto/comment.input.dto';
+import { CommentEntity } from '../entities/comment.entity';
 
 @Injectable()
 export class CommentsRepository {
-  constructor(
-    @InjectModel(CommentModel.name)
-    private readonly commentModel: Model<CommentDocument>,
-  ) {}
+  private readonly repo: Repository<CommentEntity>;
 
-  async create(newComment: CommentEntity) {
-    const createdComment = await this.commentModel.create(newComment);
-    return createdComment.toObject();
+  constructor(private readonly dataSource: DataSource) {
+    this.repo = this.dataSource.getRepository(CommentEntity);
+  }
+
+  async create(newComment: CommentEntity): Promise<CommentEntity> {
+    const comment = this.repo.create(newComment); // создаём сущность
+    return this.repo.save(comment); // сохраняем
   }
 
   async delete(id: string): Promise<void> {
-    const result = await this.commentModel.deleteOne({ _id: id }).exec();
-    if (result.deletedCount === 0) {
+    const result = await this.repo.delete(id);
+    if (result.affected === 0) {
       throw new NotFoundException('Comment not found');
     }
   }
 
   async update(id: string, dto: CommentInputDto): Promise<void> {
-    const result = await this.commentModel
-      .updateOne({ _id: id }, { $set: { content: dto.content } })
-      .exec();
-
-    if (result.matchedCount === 0) {
+    const result = await this.repo.update(id, { content: dto.content });
+    if (result.affected === 0) {
       throw new NotFoundException('Comment not found');
     }
   }

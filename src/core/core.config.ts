@@ -1,4 +1,3 @@
-// core.config.ts
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -7,11 +6,10 @@ import {
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  Matches,
+  Min,
 } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
-import { configValidationUtility } from './setup/config-validation.utility';
 
 export enum Environments {
   DEVELOPMENT = 'development',
@@ -22,43 +20,57 @@ export enum Environments {
 
 @Injectable()
 export class CoreConfig {
-  @IsNumber({}, { message: 'Set Env variable PORT, example: 3000' })
+  @IsNumber({}, { message: 'PORT must be a number, example: 3000' })
+  @Min(1)
   port!: number;
-
-  @IsNotEmpty({
-    message:
-      'Set Env variable MONGO_URI, example: mongodb://localhost:27017/my-app-local-db',
-  })
-  @Matches(/^mongodb(?:\+srv)?:\/\/.*/, {
-    message:
-      'MONGO_URI must be a valid MongoDB connection string (mongodb:// or mongodb+srv://)',
-  })
-  mongoURI!: string;
 
   @IsEnum(Environments, {
     message:
-      'Set correct NODE_ENV value, available values: ' +
-      configValidationUtility.getEnumValues(Environments).join(', '),
+      'NODE_ENV must be one of: development, staging, production, testing',
   })
-  env?: Environments;
+  env!: Environments;
+
   @IsOptional()
   @IsBoolean({
-    message:
-      'Set Env variable IS_SWAGGER_ENABLED, example: true, available values: true, false',
+    message: 'IS_SWAGGER_ENABLED must be a boolean, example: true or false',
   })
   isSwaggerEnabled?: boolean;
+
   @IsOptional()
   @IsBoolean({
-    message:
-      'Set Env variable INCLUDE_TESTING_MODULE, example: true, available values: true, false, 0, 1',
+    message: 'INCLUDE_TESTING_MODULE must be a boolean, example: true or false',
   })
   includeTestingModule?: boolean;
+
   @IsOptional()
   @IsBoolean({
     message:
-      'Set Env variable SEND_INTERNAL_SERVER_ERROR_DETAILS, example: true, available values: true, false, 0, 1',
+      'SEND_INTERNAL_SERVER_ERROR_DETAILS must be a boolean, example: true or false',
   })
   sendInternalServerErrorDetails?: boolean;
+
+  // PostgreSQL
+  @IsNotEmpty({ message: 'DB_HOST must be set, example: localhost' })
+  dbHost!: string;
+
+  @IsNumber({}, { message: 'DB_PORT must be a number, example: 5432' })
+  @Min(1)
+  dbPort!: number;
+
+  @IsNotEmpty({ message: 'DB_USER must be set, example: postgres' })
+  dbUser!: string;
+
+  @IsNotEmpty({ message: 'DB_PASSWORD must be set' })
+  dbPassword!: string;
+
+  @IsNotEmpty({ message: 'DB_NAME must be set, example: mydb' })
+  dbName!: string;
+
+  @IsBoolean({ message: 'DB_SYNC must be true or false' })
+  dbSync!: boolean;
+
+  @IsBoolean({ message: 'DB_LOGGING must be true or false' })
+  dbLogging!: boolean;
 
   /**
    * Фабрика для создания и валидации конфига
@@ -66,21 +78,26 @@ export class CoreConfig {
   static create(configService: ConfigService): CoreConfig {
     const plainConfig = {
       port: Number(configService.get('PORT')),
-      mongoURI: configService.get<string>('MONGO_URI'),
       env: configService.get<Environments>('NODE_ENV'),
-      isSwaggerEnabled: configValidationUtility.convertToBoolean(
-        configService.get('IS_SWAGGER_ENABLED') ?? 'false',
-      ),
-      includeTestingModule: configValidationUtility.convertToBoolean(
-        configService.get('INCLUDE_TESTING_MODULE') ?? 'true',
-      ),
-      sendInternalServerErrorDetails: configValidationUtility.convertToBoolean(
-        configService.get('SEND_INTERNAL_SERVER_ERROR_DETAILS') ?? 'false',
-      ),
+      isSwaggerEnabled:
+        configService.get('IS_SWAGGER_ENABLED') === 'true' ? true : false,
+      includeTestingModule:
+        configService.get('INCLUDE_TESTING_MODULE') === 'true' ? true : false,
+      sendInternalServerErrorDetails:
+        configService.get('SEND_INTERNAL_SERVER_ERROR_DETAILS') === 'true'
+          ? true
+          : false,
+      dbHost: configService.get<string>('DB_HOST'),
+      dbPort: Number(configService.get('DB_PORT')),
+      dbUser: configService.get<string>('DB_USER'),
+      dbPassword: configService.get<string>('DB_PASSWORD'),
+      dbName: configService.get<string>('DB_NAME'),
+      dbSync: configService.get('DB_SYNC') === 'true',
+      dbLogging: configService.get('DB_LOGGING') === 'true',
     };
 
     const cfg = plainToInstance(CoreConfig, plainConfig, {
-      enableImplicitConversion: true, // конвертирует строки в boolean/number
+      enableImplicitConversion: true,
     });
 
     const errors = validateSync(cfg, { whitelist: true });

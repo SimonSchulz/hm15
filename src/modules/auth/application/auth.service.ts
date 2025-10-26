@@ -15,13 +15,15 @@ import { SetConfirmationEmailCommand } from '../../users/application/usecases/se
 import { UpdateConfirmationEmailCommand } from '../../users/application/usecases/update-confirmation-email.usecase';
 import { CreateUserCommand } from '../../users/application/usecases/create-user.usecase';
 import { RefreshTokenService } from './refresh-token.service';
-
 import { randomUUID } from 'crypto';
+import { addMinutes } from 'date-fns';
+import { UsersRepository } from '../../users/infrastructure/repositories/users.repository';
 @Injectable()
 export class AuthService {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly usersQueryRepository: UsersQueryRepository,
+    private readonly usersRepository: UsersRepository,
     private readonly bcryptService: BcryptService,
     private readonly nodemailerService: NodemailerService,
     private readonly accessJwtService: JwtService,
@@ -45,8 +47,7 @@ export class AuthService {
     };
   }
   async validateUser(loginOrEmail: string, password: string) {
-    const user =
-      await this.usersQueryRepository.findByLoginOrEmail(loginOrEmail);
+    const user = await this.usersRepository.findByLoginOrEmail(loginOrEmail);
     if (!user) return null;
 
     const isPassValid = await this.bcryptService.checkPassword(
@@ -57,7 +58,7 @@ export class AuthService {
     if (!isPassValid) return null;
 
     return {
-      userId: user._id.toString(),
+      userId: user.id.toString(),
       userLogin: user.login,
     };
   }
@@ -70,10 +71,12 @@ export class AuthService {
     const id: string = await this.commandBus.execute(
       new CreateUserCommand(dto),
     );
-    const user = await this.usersQueryRepository.findByLoginOrEmail(dto.email);
+    const user = await this.usersRepository.findByLoginOrEmail(dto.email);
     if (!user) {
       throw new NotFoundException('user not found');
     }
+    if (!user.emailConfirmation.confirmationCode)
+      throw new BadRequestException();
     await this.nodemailerService.sendEmail(
       user.email,
       user.emailConfirmation.confirmationCode,
@@ -94,11 +97,13 @@ export class AuthService {
     return this.usersQueryRepository.me(id);
   }
   async passwordRecovery(email: string) {
-    const user = await this.usersQueryRepository.findByLoginOrEmail(email);
+    const user = await this.usersRepository.findByLoginOrEmail(email);
     if (!user) return null;
-    user.setRecoveryCode();
-    await user.save();
+    user.passwordRecovery.recoveryCode = randomUUID();
+    user.passwordRecovery.expirationDate = addMinutes(new Date(), 10);
+    await this.usersRepository.save(user);
     const recovery = user.passwordRecovery;
+    if (!recovery.recoveryCode) return null;
     await this.nodemailerService.sendEmail(
       email,
       recovery.recoveryCode,

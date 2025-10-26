@@ -1,88 +1,93 @@
 import {
-  BadRequestException,
   Injectable,
+  BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
-import { UserDocument, UserModel } from '../schemas/user.schema';
-import { User } from '../../domain/entities/user.entity';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, In } from 'typeorm';
 import { UsersQueryParams } from '../../dto/users-query-params.input-dto';
 import { PaginatedViewDto } from '../../../../core/dto/base.paginated.view-dto';
 import { UserViewDto } from '../../dto/users.view-dto';
+import { UserEntity } from '../entities/user.entity';
 
 @Injectable()
 export class UsersQueryRepository {
   constructor(
-    @InjectModel(UserModel.name) private userModel: Model<UserDocument>,
+    @InjectRepository(UserEntity)
+    private userRepo: Repository<UserEntity>,
   ) {}
+
   async findById(id: string) {
-    const user = await this.userModel.findById(id);
-    if (!user) {
-      throw new NotFoundException('user not found');
-    }
+    const user = await this.userRepo.findOne({
+      where: { id },
+      relations: ['emailConfirmation', 'passwordRecovery'],
+    });
+    if (!user) throw new NotFoundException('user not found');
     return UserViewDto.mapToView(user);
   }
+  async findByIds(userIds: string[]): Promise<UserEntity[]> {
+    if (!userIds.length) return [];
+
+    return this.userRepo.find({
+      select: ['id', 'login'],
+      where: { id: In(userIds) },
+    });
+  }
+
   async me(id: string) {
-    const user = await this.userModel.findById(id);
-    if (!user) {
-      throw new NotFoundException('user not found');
-    }
+    const user = await this.userRepo.findOne({
+      where: { id },
+      relations: ['emailConfirmation', 'passwordRecovery'],
+    });
+    if (!user) throw new NotFoundException('user not found');
     return UserViewDto.mapToMe(user);
   }
-  async findByLoginOrEmail(loginOrEmail: string): Promise<UserDocument | null> {
-    const result = await this.userModel.findOne({
-      $or: [{ login: loginOrEmail }, { email: loginOrEmail }],
+
+  async findByLoginOrEmail(loginOrEmail: string): Promise<UserViewDto> {
+    const user = await this.userRepo.findOne({
+      where: [{ login: loginOrEmail }, { email: loginOrEmail }],
     });
-    if (!result) {
-      return null;
-    }
-    return result;
+    if (!user) throw new NotFoundException('user not found');
+
+    return UserViewDto.mapToView(user);
   }
+
   async checkExistByLoginOrEmail(
     login: string,
     email: string,
   ): Promise<boolean> {
-    let user = await this.userModel.findOne({ email }).lean();
-    if (user) {
-      throw new BadRequestException('email already used');
-    }
-    user = await this.userModel.findOne({ login }).lean();
-    if (user) {
-      throw new BadRequestException('login already used');
-    }
-    return !!user;
+    const emailExists = await this.userRepo.findOne({ where: { email } });
+    if (emailExists) throw new BadRequestException('email already used');
+
+    const loginExists = await this.userRepo.findOne({ where: { login } });
+    if (loginExists) throw new BadRequestException('login already used');
+
+    return false;
   }
+
   async findAllUsers(
     query: UsersQueryParams,
   ): Promise<PaginatedViewDto<UserViewDto[]>> {
-    const filter: FilterQuery<User> = {
-      deletedAt: null,
-    };
-
+    const qb = this.userRepo.createQueryBuilder('user');
     if (query.searchLoginTerm) {
-      filter.$or = filter.$or || [];
-      filter.$or.push({
-        login: { $regex: query.searchLoginTerm, $options: 'i' },
+      qb.andWhere('user.login ILIKE :login', {
+        login: `%${query.searchLoginTerm}%`,
       });
     }
-
     if (query.searchEmailTerm) {
-      filter.$or = filter.$or || [];
-      filter.$or.push({
-        email: { $regex: query.searchEmailTerm, $options: 'i' },
+      qb.andWhere('user.email ILIKE :email', {
+        email: `%${query.searchEmailTerm}%`,
       });
     }
-
-    const users = await this.userModel
-      .find(filter)
-      .sort({ [query.sortBy]: query.sortDirection })
+    const totalCount = await qb.getCount();
+    const direction =
+      query.sortDirection?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+    const users = await qb
+      .orderBy(`user.${query.sortBy}`, direction)
       .skip(query.calculateSkip())
-      .limit(query.pageSize);
-
-    const totalCount = await this.userModel.countDocuments(filter);
-
-    const items = users.map((user) => UserViewDto.mapToView(user));
+      .take(query.pageSize)
+      .getMany();
+    const items = users.map((u) => UserViewDto.mapToView(u));
 
     return PaginatedViewDto.mapToView({
       items,

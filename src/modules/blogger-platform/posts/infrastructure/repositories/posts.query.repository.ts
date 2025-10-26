@@ -1,27 +1,54 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
-import { PostDocument, PostModel } from '../schemas/post.schema';
+import { Repository, SelectQueryBuilder } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
 import { PostsQueryParams } from '../../dto/posts-query-params.input-dto';
 import { PostViewDto } from '../../dto/post.view-dto';
 import { ExtendedLikesInfo } from '../../../likes/dto/extended-likes-info.dto';
 import { PaginatedViewDto } from '../../../../../core/dto/base.paginated.view-dto';
 import { CommandBus } from '@nestjs/cqrs';
 import { GetExtendedLikesInfoCommand } from '../../../likes/application/commands/likes.commands';
+import { PostEntity } from '../entities/posts.entity';
 
 @Injectable()
 export class PostsQueryRepository {
   constructor(
-    @InjectModel(PostModel.name)
-    private readonly postModel: Model<PostDocument>,
+    @InjectRepository(PostEntity)
+    private readonly postsRepository: Repository<PostEntity>,
     private readonly commandBus: CommandBus,
   ) {}
 
-  async findById(id: string, userId?: string): Promise<PostViewDto | boolean> {
-    const post = await this.postModel.findById(id).exec();
-    if (!post) {
-      return false;
+  private buildPostsQuery(
+    queryParams: PostsQueryParams,
+    blogId?: string,
+  ): SelectQueryBuilder<PostEntity> {
+    let qb = this.postsRepository.createQueryBuilder('post');
+
+    if (blogId) {
+      qb = qb.where('post.blogId = :blogId', { blogId });
     }
+
+    if (queryParams.searchNameTerm) {
+      qb = qb.andWhere('post.title ILIKE :search', {
+        search: `%${queryParams.searchNameTerm}%`,
+      });
+    }
+    const direction =
+      queryParams.sortDirection?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+    qb = qb
+      .orderBy(`post.${queryParams.sortBy}`, direction)
+      .skip(queryParams.calculateSkip())
+      .take(queryParams.pageSize);
+
+    return qb;
+  }
+
+  async findById(id: string, userId?: string): Promise<PostViewDto | boolean> {
+    const post = await this.postsRepository
+      .createQueryBuilder('post')
+      .where('post.id = :id', { id })
+      .getOne();
+
+    if (!post) return false;
 
     const extendedLikesInfo: ExtendedLikesInfo = await this.commandBus.execute(
       new GetExtendedLikesInfoCommand(post.id, userId),
@@ -34,20 +61,8 @@ export class PostsQueryRepository {
     query: PostsQueryParams,
     userId?: string,
   ): Promise<PaginatedViewDto<PostViewDto[]>> {
-    const filter: FilterQuery<PostDocument> = { deletedAt: null };
-
-    if (query.searchNameTerm) {
-      filter.$or = [{ title: { $regex: query.searchNameTerm, $options: 'i' } }];
-    }
-
-    const posts = await this.postModel
-      .find(filter)
-      .sort({ [query.sortBy]: query.sortDirection })
-      .skip(query.calculateSkip())
-      .limit(query.pageSize)
-      .exec();
-
-    const totalCount = await this.postModel.countDocuments(filter);
+    const qb = this.buildPostsQuery(query);
+    const [posts, totalCount] = await qb.getManyAndCount();
 
     const items = await Promise.all(
       posts.map(async (post) => {
@@ -72,16 +87,8 @@ export class PostsQueryRepository {
     query: PostsQueryParams,
     userId?: string,
   ): Promise<PaginatedViewDto<PostViewDto[]>> {
-    const filter: FilterQuery<PostDocument> = { blogId, deletedAt: null };
-
-    const posts = await this.postModel
-      .find(filter)
-      .sort({ [query.sortBy]: query.sortDirection })
-      .skip(query.calculateSkip())
-      .limit(query.pageSize)
-      .exec();
-
-    const totalCount = await this.postModel.countDocuments(filter);
+    const qb = this.buildPostsQuery(query, blogId);
+    const [posts, totalCount] = await qb.getManyAndCount();
 
     const items = await Promise.all(
       posts.map(async (post) => {

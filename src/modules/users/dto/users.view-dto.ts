@@ -1,4 +1,4 @@
-import { UserDocument } from '../infrastructure/schemas/user.schema';
+import { UserEntity } from '../infrastructure/entities/user.entity';
 
 export class UserViewDto {
   id!: string;
@@ -6,19 +6,20 @@ export class UserViewDto {
   email!: string;
   createdAt!: string;
 
-  static mapToView(user: UserDocument): UserViewDto {
+  static mapToView(user: UserEntity): UserViewDto {
     const dto = new UserViewDto();
-    dto.email = user.email;
+    dto.id = user.id; // у TypeORM просто id
     dto.login = user.login;
-    dto.id = user._id.toString();
-    dto.createdAt = user.createdAt;
+    dto.email = user.email;
+    dto.createdAt = user.createdAt.toISOString(); // преобразуем Date в строку
     return dto;
   }
-  static mapToMe(user: UserDocument) {
+
+  static mapToMe(user: UserEntity) {
     return {
-      email: user.email,
+      userId: user.id,
       login: user.login,
-      userId: user._id.toString(),
+      email: user.email,
     };
   }
 }

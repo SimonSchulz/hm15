@@ -2,9 +2,6 @@ import { Module } from '@nestjs/common';
 import { UsersController } from './controllers/users.controller';
 import { UsersQueryRepository } from './infrastructure/repositories/users.query.repository';
 import { UsersRepository } from './infrastructure/repositories/users.repository';
-import { MongooseModule } from '@nestjs/mongoose';
-import { UserModel, UserSchema } from './infrastructure/schemas/user.schema';
-import { AuthService } from '../auth/application/auth.service';
 import { BcryptService } from '../auth/application/bcrypt.service';
 import { NodemailerService } from '../auth/application/nodemailer.service';
 import { AuthController } from '../auth/controllers/auth.controller';
@@ -24,6 +21,11 @@ import { RefreshTokenService } from '../auth/application/refresh-token.service';
 import { RefreshTokenHandler } from '../auth/application/usecases/refresh-token.usecase';
 import { LogoutHandler } from '../auth/application/usecases/logout.usecase';
 import { BloggerPlatformConfig } from '../config/blogger-platform.config';
+import { UserEntity } from './infrastructure/entities/user.entity';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { EmailConfirmationEntity } from './infrastructure/entities/email-confirmation.entity';
+import { PasswordRecoveryEntity } from './infrastructure/entities/password-recovery.entity';
+import { AuthService } from '../auth/application/auth.service';
 
 const userUseCases = [
   CreateUserHandler,
@@ -39,7 +41,11 @@ const authUseCases = [LogoutHandler, RefreshTokenHandler];
     CqrsModule,
     SessionsModule,
     ConfigModule.forRoot({ isGlobal: true }),
-    MongooseModule.forFeature([{ name: UserModel.name, schema: UserSchema }]),
+    TypeOrmModule.forFeature([
+      UserEntity,
+      EmailConfirmationEntity,
+      PasswordRecoveryEntity,
+    ]),
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -66,7 +72,6 @@ const authUseCases = [LogoutHandler, RefreshTokenHandler];
     RefreshTokenService,
   ],
   exports: [
-    MongooseModule,
     UsersQueryRepository,
     UsersRepository,
     JwtModule,

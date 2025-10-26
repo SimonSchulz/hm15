@@ -1,23 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import {
-  SessionDevice,
-  SessionDeviceDocument,
-} from '../schemas/session-device.schema';
+import { Repository } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { SessionDeviceEntity } from '../entities/session-device.entity';
 
 @Injectable()
 export class SessionDevicesQueryRepository {
   constructor(
-    @InjectModel(SessionDevice.name)
-    private readonly sessionDeviceModel: Model<SessionDeviceDocument>,
+    @InjectRepository(SessionDeviceEntity)
+    private readonly sessionDeviceRepo: Repository<SessionDeviceEntity>,
   ) {}
 
-  async findAllByUserId(userId: string): Promise<SessionDevice[]> {
-    return this.sessionDeviceModel.find({ userId }).exec();
+  async findAllByUserId(userId: string): Promise<SessionDeviceEntity[]> {
+    return this.sessionDeviceRepo.find({ where: { userId } });
   }
 
-  async findSessionByDeviceId(deviceId: string): Promise<SessionDevice | null> {
-    return this.sessionDeviceModel.findOne({ deviceId }).exec();
+  async findSessionByDeviceId(
+    deviceId: string,
+  ): Promise<SessionDeviceEntity | null> {
+    return this.sessionDeviceRepo.findOne({ where: { deviceId } });
   }
 }

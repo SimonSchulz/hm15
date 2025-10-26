@@ -1,5 +1,5 @@
-import { CommentDocument } from '../infrastructure/schemas/comment.schema';
 import { LikesInfo } from '../../likes/dto/likes-info.dto';
+import { CommentEntity } from '../infrastructure/entities/comment.entity';
 
 export class CommentsViewDto {
   id!: string;
@@ -8,17 +8,20 @@ export class CommentsViewDto {
     userId: string;
     userLogin: string;
   };
-  createdAt!: string;
+  createdAt!: Date;
   likesInfo!: LikesInfo;
 
   static mapToView(
-    comment: CommentDocument,
+    comment: CommentEntity,
     likesInfo: LikesInfo,
   ): CommentsViewDto {
     const dto = new CommentsViewDto();
-    dto.id = comment._id.toString();
+    dto.id = comment.id.toString();
     dto.content = comment.content;
-    dto.commentatorInfo = comment.commentatorInfo;
+    dto.commentatorInfo = {
+      userId: comment.userId,
+      userLogin: comment.userLogin,
+    };
     dto.createdAt = comment.createdAt;
     dto.likesInfo = likesInfo;
     return dto;

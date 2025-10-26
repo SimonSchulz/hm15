@@ -27,13 +27,16 @@ import { BasicAuthGuard } from '../../../auth/guards/basic/basic-auth.guard';
 import { JwtOptionalAuthGuard } from '../../../auth/guards/bearer/jwt-optional-auth.guard';
 import { ExtractUserIfExistsFromRequest } from '../../../../core/decorators/transform/extract-user-if-exists-from-request.decorator';
 import { RequestDataEntity } from '../../../../core/dto/request.data.entity';
-@Controller('blogs')
-export class BlogsController {
+import { PostInputDto } from '../../posts/dto/post.input.dto';
+
+@UseGuards(BasicAuthGuard)
+@Controller('sa/blogs')
+export class BlogsSaController {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly blogsQueryRepository: BlogsQueryRepository,
     private readonly postsQueryRepository: PostsQueryRepository,
-    private readonly postService: PostService,
+    private readonly postsService: PostService,
   ) {}
 
   @Get()
@@ -63,12 +66,10 @@ export class BlogsController {
       user.userId,
     );
   }
-  @UseGuards(BasicAuthGuard)
   @Post()
   createBlog(@Body() dto: BlogInputDto) {
     return this.commandBus.execute(new CreateBlogCommand(dto));
   }
-  @UseGuards(BasicAuthGuard)
   @Post(':blogId/posts')
   async createPostByBlogId(
     @Param('blogId') blogId: string,
@@ -78,18 +79,42 @@ export class BlogsController {
     if (!blog) {
       throw new NotFoundException('Blog not found');
     }
-    return this.postService.createByBlogId(dto, blogId);
+    return this.postsService.createByBlogId(dto, blogId);
   }
-  @UseGuards(BasicAuthGuard)
   @Put(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   updateBlog(@Param('id') id: string, @Body() dto: BlogInputDto) {
     return this.commandBus.execute(new UpdateBlogCommand(id, dto));
   }
-  @UseGuards(BasicAuthGuard)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteBlog(@Param('id') id: string) {
     return this.commandBus.execute(new DeleteBlogCommand(id));
+  }
+  @Put(':blogId/posts/:postId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async updatePost(
+    @Param('blogId') blogId: string,
+    @Param('postId') id: string,
+    @Body() dto: PostInputWithoutBlogIdDto,
+  ) {
+    const blog = await this.blogsQueryRepository.findById(blogId);
+    if (!blog) {
+      throw new NotFoundException('Blog not found');
+    }
+    const updateDto: PostInputDto = { ...dto, blogId: blogId };
+    await this.postsService.update(id, updateDto);
+  }
+  @Delete(':blogId/posts/:postId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deletePost(
+    @Param('blogId') blogId: string,
+    @Param('postId') id: string,
+  ) {
+    const blog = await this.blogsQueryRepository.findById(blogId);
+    if (!blog) {
+      throw new NotFoundException('Blog not found');
+    }
+    await this.postsService.delete(id);
   }
 }

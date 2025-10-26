@@ -1,7 +1,7 @@
 import { ICommand, ICommandHandler, CommandHandler } from '@nestjs/cqrs';
 import { Injectable } from '@nestjs/common';
 import { SessionDevicesRepository } from '../../infrastructure/repositories/session.repository';
-import { SessionDeviceEntity } from '../../dto/session-device.entity';
+import { SessionDeviceEntity } from '../../infrastructure/entities/session-device.entity';
 
 export class CreateSessionCommand implements ICommand {
   constructor(
@@ -22,13 +22,14 @@ export class CreateSessionHandler
 
   async execute(command: CreateSessionCommand): Promise<SessionDeviceEntity> {
     const { userId, deviceId, ip, title, lastActiveDate } = command;
-    const session = new SessionDeviceEntity(
-      userId,
-      deviceId,
-      ip,
-      title,
-      lastActiveDate,
-    );
+
+    const session = new SessionDeviceEntity();
+    session.userId = userId;
+    session.deviceId = deviceId;
+    session.ip = ip;
+    session.title = title;
+    session.lastActiveDate = lastActiveDate;
+
     return this.repository.create(session);
   }
 }

@@ -1,4 +1,4 @@
-import { SessionDeviceEntity } from './session-device.entity';
+import { SessionDeviceEntity } from '../infrastructure/entities/session-device.entity';
 
 export class SessionViewDto {
   ip!: string;

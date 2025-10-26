@@ -1,6 +1,7 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { UsersRepository } from '../../infrastructure/repositories/users.repository';
-import { UserDocument } from '../../infrastructure/schemas/user.schema';
+import { UserEntity } from '../../infrastructure/entities/user.entity';
+import * as crypto from 'crypto';
 
 export class SetNewPasswordCommand {
   constructor(
@@ -18,18 +19,29 @@ export class SetNewPasswordHandler
   async execute(command: SetNewPasswordCommand): Promise<boolean> {
     const { passwordHash, recoveryCode } = command;
 
-    const user = (await this.usersRepository.findByRecoveryCode(
-      recoveryCode,
-    )) as UserDocument;
+    const user: UserEntity | null =
+      await this.usersRepository.findByRecoveryCode(recoveryCode);
     if (!user) return false;
 
     const recovery = user.passwordRecovery;
-    if (recovery.expirationDate && recovery.expirationDate < new Date()) {
+
+    if (
+      !recovery ||
+      (recovery.expirationDate && recovery.expirationDate < new Date())
+    ) {
       return false;
     }
 
-    user.setPassword(passwordHash);
-    await user.save();
+    // Обновляем пароль напрямую
+    user.passwordHash = passwordHash;
+
+    // Сбрасываем код восстановления
+    recovery.recoveryCode = null;
+    recovery.expirationDate = null;
+
+    // Сохраняем через репозиторий TypeORM
+    await this.usersRepository.save(user);
+
     return true;
   }
 }

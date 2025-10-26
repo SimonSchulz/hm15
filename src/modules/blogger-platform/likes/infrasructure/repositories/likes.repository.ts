@@ -1,73 +1,114 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { LikeModel, LikesDocument } from '../schemas/likes.schema';
+import { Repository } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { UserEntity } from '../../../../users/infrastructure/entities/user.entity';
 import { LikeStatus } from '../../dto/likes.type';
 import { NewestLike } from '../../dto/newest-likes.type';
-import { UserModel } from '../../../../users/infrastructure/schemas/user.schema';
-import { User } from '../../../../users/domain/entities/user.entity';
+import { PostLikeEntity } from '../entities/post-likes.entity';
+import { CommentLikeEntity } from '../entities/comment-likes.entity';
+import { UsersQueryRepository } from '../../../../users/infrastructure/repositories/users.query.repository';
 
 @Injectable()
 export class LikesRepository {
   constructor(
-    @InjectModel(LikeModel.name)
-    private readonly likesModel: Model<LikesDocument>,
-    @InjectModel(UserModel.name) private readonly userModel: Model<User>,
+    @InjectRepository(PostLikeEntity)
+    private readonly postLikeRepo: Repository<PostLikeEntity>,
+    @InjectRepository(CommentLikeEntity)
+    private readonly commentLikeRepo: Repository<CommentLikeEntity>,
+    private readonly userRepo: UsersQueryRepository,
   ) {}
 
-  async getUserStatus(userId: string, targetId: string): Promise<LikeStatus> {
-    const like = await this.likesModel
-      .findOne({ userId, targetId })
-      .lean<LikesDocument | null>();
-
+  async getPostUserStatus(userId: string, postId: string): Promise<LikeStatus> {
+    const like = await this.postLikeRepo.findOne({
+      where: { userId, postId },
+    });
     return like?.status ?? LikeStatus.None;
   }
 
-  async setUserStatus(
-    userId: string,
-    targetId: string,
-    status: LikeStatus,
-  ): Promise<void> {
-    await this.likesModel.updateOne(
-      { userId, targetId },
-      {
-        $set: {
-          status,
-          createdAt: new Date(),
-        },
-      },
-      { upsert: true },
-    );
-  }
-
-  async countLikes(targetId: string, status: LikeStatus): Promise<number> {
-    return this.likesModel.countDocuments({
-      targetId,
-      status,
+  async setPostUserStatus(userId: string, postId: string, status: LikeStatus) {
+    const existing = await this.postLikeRepo.findOne({
+      where: { userId, postId },
     });
+    if (existing) {
+      existing.status = status;
+      existing.createdAt = new Date();
+      await this.postLikeRepo.save(existing);
+    } else {
+      await this.postLikeRepo.save({
+        userId,
+        postId,
+        status,
+        createdAt: new Date(),
+      });
+    }
   }
 
-  async getNewestLikes(targetId: string): Promise<NewestLike[]> {
-    const likes = await this.likesModel
-      .find({ targetId, status: LikeStatus.Like })
-      .sort({ createdAt: -1 })
+  async countPostLikes(postId: string, status: LikeStatus): Promise<number> {
+    return this.postLikeRepo.count({ where: { postId, status } });
+  }
+
+  async getNewestPostLikes(postId: string): Promise<NewestLike[]> {
+    const likes = await this.postLikeRepo
+      .createQueryBuilder('like')
+      .where('like.postId = :postId AND like.status = :status', {
+        postId,
+        status: LikeStatus.Like,
+      })
+      .orderBy('like.createdAt', 'DESC')
       .limit(3)
-      .lean<LikesDocument[]>();
+      .getMany();
 
-    const userIds = likes.map((like) => like.userId);
+    const userIds = likes.map((l) => l.userId);
 
-    const users = await this.userModel
-      .find({ _id: { $in: userIds } })
-      .select('login')
-      .lean();
+    const users = await this.userRepo.findByIds(userIds);
 
     return likes.map((like) => {
-      const user = users.find((u) => u?._id.toString() === like.userId);
+      const user = users.find((u) => u.id === like.userId);
       return {
         addedAt: like.createdAt.toISOString(),
         userId: like.userId,
         login: user?.login ?? 'unknown',
       };
     });
+  }
+
+  async getCommentUserStatus(
+    userId: string,
+    commentId: string,
+  ): Promise<LikeStatus> {
+    const like = await this.commentLikeRepo.findOne({
+      where: { userId, commentId },
+    });
+    return like?.status ?? LikeStatus.None;
+  }
+
+  async setCommentUserStatus(
+    userId: string,
+    commentId: string,
+    status: LikeStatus,
+  ) {
+    const existing = await this.commentLikeRepo.findOne({
+      where: { userId, commentId },
+    });
+
+    if (existing) {
+      existing.status = status;
+      existing.createdAt = new Date();
+      await this.commentLikeRepo.save(existing);
+    } else {
+      await this.commentLikeRepo.save({
+        userId,
+        commentId,
+        status,
+        createdAt: new Date(),
+      });
+    }
+  }
+
+  async countCommentLikes(
+    commentId: string,
+    status: LikeStatus,
+  ): Promise<number> {
+    return this.commentLikeRepo.count({ where: { commentId, status } });
   }
 }

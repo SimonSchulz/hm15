@@ -1,49 +1,39 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import {
-  SessionDevice,
-  SessionDeviceDocument,
-} from '../schemas/session-device.schema';
-import { SessionDeviceEntity } from '../../dto/session-device.entity';
+import { Repository } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { SessionDeviceEntity } from '../entities/session-device.entity';
 
 @Injectable()
 export class SessionDevicesRepository {
   constructor(
-    @InjectModel(SessionDevice.name)
-    private readonly sessionDeviceModel: Model<SessionDeviceDocument>,
+    @InjectRepository(SessionDeviceEntity)
+    private readonly sessionDeviceRepo: Repository<SessionDeviceEntity>,
   ) {}
 
   async create(
     sessionDevice: SessionDeviceEntity,
   ): Promise<SessionDeviceEntity> {
-    const created = new this.sessionDeviceModel(sessionDevice);
-    await created.save();
-    return new SessionDeviceEntity(
-      created.userId,
-      created.deviceId,
-      created.ip,
-      created.title,
-      created.lastActiveDate,
-    );
+    const created = this.sessionDeviceRepo.create(sessionDevice);
+    await this.sessionDeviceRepo.save(created);
+    return created;
   }
 
   async updateLastActiveDate(deviceId: string, iat: Date): Promise<void> {
-    await this.sessionDeviceModel.updateOne(
-      { deviceId },
-      { $set: { lastActiveDate: iat } },
-    );
+    await this.sessionDeviceRepo.update({ deviceId }, { lastActiveDate: iat });
   }
 
   async deleteAllExcept(userId: string, deviceId: string): Promise<void> {
-    await this.sessionDeviceModel.deleteMany({
-      userId,
-      deviceId: { $ne: deviceId },
-    });
+    await this.sessionDeviceRepo
+      .createQueryBuilder()
+      .delete()
+      .from(SessionDeviceEntity)
+      .where('userId = :userId', { userId })
+      .andWhere('deviceId != :deviceId', { deviceId })
+      .execute();
   }
 
   async deleteByDeviceId(deviceId: string): Promise<boolean> {
-    const result = await this.sessionDeviceModel.deleteOne({ deviceId });
-    return result.deletedCount === 1;
+    const result = await this.sessionDeviceRepo.delete({ deviceId });
+    return result.affected === 1;
   }
 }

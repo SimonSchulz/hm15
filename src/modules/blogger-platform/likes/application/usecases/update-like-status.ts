@@ -20,10 +20,19 @@ export class UpdateLikeStatusHandler
     const comment = await this.commentsQueryRepo.findById(targetId);
     const post = await this.postsQueryRepo.findById(targetId);
     if (!comment && !post) throw new NotFoundException('Incorrect target id');
-
-    const currentStatus = await this.likesRepo.getUserStatus(userId, targetId);
-    if (currentStatus === newStatus) return;
-
-    await this.likesRepo.setUserStatus(userId, targetId, newStatus);
+    let currentStatus;
+    if (comment) {
+      currentStatus = await this.likesRepo.getCommentUserStatus(
+        userId,
+        targetId,
+      );
+      if (currentStatus === newStatus) return;
+      await this.likesRepo.setCommentUserStatus(userId, targetId, newStatus);
+    }
+    if (post) {
+      currentStatus = await this.likesRepo.getPostUserStatus(userId, targetId);
+      if (currentStatus === newStatus) return;
+      await this.likesRepo.setPostUserStatus(userId, targetId, newStatus);
+    }
   }
 }

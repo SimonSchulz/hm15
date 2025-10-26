@@ -1,11 +1,8 @@
 import { forwardRef, Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { SessionDevicesQueryRepository } from './infrastructure/repositories/session.query.repository';
 import { SessionDevicesRepository } from './infrastructure/repositories/session.repository';
-import {
-  SessionDevice,
-  SessionDeviceSchema,
-} from './infrastructure/schemas/session-device.schema';
+import { SessionDeviceEntity } from './infrastructure/entities/session-device.entity';
 import { GetAllSessionsHandler } from './application/query/get-all-sessions.usecase';
 import { GetSessionByDeviceHandler } from './application/query/get-session-by-device.usecase';
 import { CreateSessionHandler } from './application/session-usecases/create-session.usecase';
@@ -24,13 +21,12 @@ const sessionUseCases = [
   DeleteOtherSessionsHandler,
   UpdateLastActiveDateHandler,
 ];
+
 @Module({
   imports: [
     CqrsModule,
     forwardRef(() => UsersModule),
-    MongooseModule.forFeature([
-      { name: SessionDevice.name, schema: SessionDeviceSchema },
-    ]),
+    TypeOrmModule.forFeature([SessionDeviceEntity]),
   ],
   providers: [
     ...sessionUseCases,

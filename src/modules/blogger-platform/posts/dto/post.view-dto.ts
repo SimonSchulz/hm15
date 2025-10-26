@@ -1,5 +1,5 @@
-import { PostDocument } from '../infrastructure/schemas/post.schema';
 import { ExtendedLikesInfo } from '../../likes/dto/extended-likes-info.dto';
+import { PostEntity } from '../infrastructure/entities/posts.entity';
 
 export class PostViewDto {
   id!: string;
@@ -8,11 +8,11 @@ export class PostViewDto {
   content!: string;
   blogId!: string;
   blogName!: string;
-  createdAt!: string;
+  createdAt!: Date;
   extendedLikesInfo!: ExtendedLikesInfo;
 
   static mapToView(
-    post: PostDocument,
+    post: PostEntity,
     extendedLikesInfo: ExtendedLikesInfo,
   ): PostViewDto {
     const dto = new PostViewDto();
@@ -23,7 +23,7 @@ export class PostViewDto {
     dto.blogName = post.blogName;
     dto.shortDescription = post.shortDescription;
     dto.createdAt = post.createdAt;
-    dto.id = post._id.toString();
+    dto.id = post.id.toString();
     dto.extendedLikesInfo = extendedLikesInfo;
     return dto;
   }

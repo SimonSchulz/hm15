@@ -1,30 +1,34 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { CommentDocument, CommentModel } from '../schemas/comment.schema';
+import { DataSource } from 'typeorm';
 import { CommentsQueryParams } from '../../dto/comments-query-params.input.dto';
 import { PaginatedViewDto } from '../../../../../core/dto/base.paginated.view-dto';
 import { CommentsViewDto } from '../../dto/comments.view-dto';
 import { CommandBus } from '@nestjs/cqrs';
 import { GetLikesInfoCommand } from '../../../likes/application/commands/likes.commands';
 import { LikesInfo } from '../../../likes/dto/likes-info.dto';
+import { CommentEntity } from '../entities/comment.entity';
+
 @Injectable()
 export class CommentsQueryRepository {
   constructor(
-    @InjectModel(CommentModel.name)
-    private readonly commentModel: Model<CommentDocument>,
+    private readonly dataSource: DataSource,
     private readonly commandBus: CommandBus,
   ) {}
 
   async findById(id: string, userId?: string) {
-    const result = await this.commentModel.findById(id);
-    if (!result) {
-      return false;
-    }
+    const comment = await this.dataSource
+      .getRepository(CommentEntity)
+      .createQueryBuilder('comment')
+      .where('comment.id = :id', { id })
+      .getOne();
+
+    if (!comment) return false;
+
     const likesInfo: LikesInfo = await this.commandBus.execute(
       new GetLikesInfoCommand(id, userId),
     );
-    return CommentsViewDto.mapToView(result, likesInfo);
+
+    return CommentsViewDto.mapToView(comment, likesInfo);
   }
 
   async findCommentsByPostId(
@@ -32,18 +36,21 @@ export class CommentsQueryRepository {
     query: CommentsQueryParams,
     userId?: string,
   ) {
-    const filter = { postId };
-    const comments = await this.commentModel
-      .find(filter)
-      .sort({ [query.sortBy]: query.sortDirection })
+    const repo = this.dataSource.getRepository(CommentEntity);
+    const direction =
+      query.sortDirection?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+    const [comments, totalCount] = await repo
+      .createQueryBuilder('comment')
+      .where('comment.postId = :postId', { postId })
+      .orderBy(`comment.${query.sortBy}`, direction)
       .skip(query.calculateSkip())
-      .limit(query.pageSize);
+      .take(query.pageSize)
+      .getManyAndCount();
 
-    const totalCount = await this.commentModel.countDocuments(filter).exec();
     const items = await Promise.all(
       comments.map(async (comment) => {
         const likesInfo: LikesInfo = await this.commandBus.execute(
-          new GetLikesInfoCommand(comment.id, userId), // ✅ теперь для конкретного коммента
+          new GetLikesInfoCommand(comment.id, userId),
         );
         return CommentsViewDto.mapToView(comment, likesInfo);
       }),

@@ -1,24 +1,7 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
-import { BlogsController } from './blogs/controllers/blogs.controller';
+import { BlogsSaController } from './blogs/controllers/blogs.controller';
 import { BlogsQueryRepository } from './blogs/infrastructure/repositories/blogs.query.repository';
 import { BlogsRepository } from './blogs/infrastructure/repositories/blog.repository';
-import {
-  BlogModel,
-  BlogSchema,
-} from './blogs/infrastructure/schemas/blog.schema';
-import {
-  PostModel,
-  PostSchema,
-} from './posts/infrastructure/schemas/post.schema';
-import {
-  CommentModel,
-  CommentSchema,
-} from './comments/infrastructure/schemas/comment.schema';
-import {
-  LikeModel,
-  LikeSchema,
-} from './likes/infrasructure/schemas/likes.schema';
 import { PostService } from './posts/application/post.service';
 import { PostsQueryRepository } from './posts/infrastructure/repositories/posts.query.repository';
 import { PostsRepository } from './posts/infrastructure/repositories/post.repository';
@@ -38,11 +21,15 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { GetLikesInfoHandler } from './likes/application/usecases/get-likes-info.usecase';
 import { GetExtendedLikesInfoHandler } from './likes/application/usecases/get-extended-info.usecase';
 import { UpdateLikeStatusHandler } from './likes/application/usecases/update-like-status';
-import {
-  SessionDevice,
-  SessionDeviceSchema,
-} from '../sessions/infrastructure/schemas/session-device.schema';
+import { SessionDeviceEntity } from '../sessions/infrastructure/entities/session-device.entity';
 import { SessionsModule } from '../sessions/session.module';
+import { BlogsController } from './blogs/controllers/blogs.controller2';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { BlogEntity } from './blogs/infrastructure/entities/blog.entity';
+import { PostLikeEntity } from './likes/infrasructure/entities/post-likes.entity';
+import { PostEntity } from './posts/infrastructure/entities/posts.entity';
+import { CommentEntity } from './comments/infrastructure/entities/comment.entity';
+import { CommentLikeEntity } from './likes/infrasructure/entities/comment-likes.entity';
 const blogUseCases = [CreateBlogUseCase, UpdateBlogUseCase, DeleteBlogUseCase];
 const commentUseCases = [
   CreateCommentUseCase,
@@ -60,18 +47,21 @@ const likesUseCases = [
     CqrsModule,
     UsersModule,
     SessionsModule,
-    MongooseModule.forFeature([{ name: BlogModel.name, schema: BlogSchema }]),
-    MongooseModule.forFeature([{ name: PostModel.name, schema: PostSchema }]),
-    MongooseModule.forFeature([{ name: LikeModel.name, schema: LikeSchema }]),
-    MongooseModule.forFeature([
-      { name: CommentModel.name, schema: CommentSchema },
+    TypeOrmModule.forFeature([
+      BlogEntity,
+      CommentEntity,
+      PostEntity,
+      PostLikeEntity,
+      CommentLikeEntity,
+      SessionDeviceEntity,
     ]),
-    MongooseModule.forFeature([
-      { name: SessionDevice.name, schema: SessionDeviceSchema },
-    ]),
-    UsersModule,
   ],
-  controllers: [BlogsController, PostsController, CommentsController],
+  controllers: [
+    BlogsSaController,
+    BlogsController,
+    PostsController,
+    CommentsController,
+  ],
   providers: [
     ...likesUseCases,
     ...blogUseCases,

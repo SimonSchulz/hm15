@@ -16,12 +16,12 @@ export class GetExtendedLikesInfoHandler
     const { targetId, userId } = command;
     const [likesCount, dislikesCount, myStatus, newestLikes] =
       await Promise.all([
-        this.likesRepo.countLikes(targetId, LikeStatus.Like),
-        this.likesRepo.countLikes(targetId, LikeStatus.Dislike),
+        this.likesRepo.countPostLikes(targetId, LikeStatus.Like),
+        this.likesRepo.countPostLikes(targetId, LikeStatus.Dislike),
         userId
-          ? this.likesRepo.getUserStatus(userId, targetId)
+          ? this.likesRepo.getPostUserStatus(userId, targetId)
           : LikeStatus.None,
-        this.likesRepo.getNewestLikes(targetId),
+        this.likesRepo.getNewestPostLikes(targetId),
       ]);
     return { likesCount, dislikesCount, myStatus, newestLikes };
   }
