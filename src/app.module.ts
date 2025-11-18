@@ -10,6 +10,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { configModule } from './config-dynamic-module';
+import { QuizModule } from './modules/quizgame/quizgame.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -29,14 +30,16 @@ import { configModule } from './config-dynamic-module';
         username: configService.get<string>('DB_USER'),
         password: configService.get<string>('DB_PASSWORD'),
         database: configService.get<string>('DB_NAME'),
+        migrations: ['src/migrations/*.ts'],
         entities: [],
-        synchronize: configService.get<boolean>('DB_SYNC') ?? true, // ⚠️ true только на dev
+        synchronize: configService.get<boolean>('DB_SYNC') ?? false,
         autoLoadEntities: true,
         logging: configService.get<boolean>('DB_LOGGING') ?? false,
       }),
     }),
     UsersModule,
     BloggerPlatformModule,
+    QuizModule,
     configModule,
   ],
   controllers: [AppController],
