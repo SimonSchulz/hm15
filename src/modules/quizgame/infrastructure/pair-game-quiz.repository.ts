@@ -1,10 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, IsNull, In } from 'typeorm';
 import { PairEntity } from '../entities/pair.entity';
-import { PairQuestionEntity } from '../entities/pair-question.entity';
 import { PlayerProgressEntity } from '../entities/player-progress.entity';
 import { PlayerAnswerEntity } from '../entities/player-answer.entity';
+import { PairQuestionEntity } from '../entities/pair-question.entity';
 import { QuizQuestionEntity } from '../entities/quiz-question.entity';
 import { UserEntity } from '../../users/infrastructure/entities/user.entity';
 import { GameStatuses } from '../dto/game-statuses.enum';
@@ -13,109 +17,208 @@ import { GameStatuses } from '../dto/game-statuses.enum';
 export class PairGameQuizRepository {
   constructor(
     @InjectRepository(PairEntity)
-    private pairRepo: Repository<PairEntity>,
-    @InjectRepository(PairQuestionEntity)
-    private pairQuestionRepo: Repository<PairQuestionEntity>,
+    private readonly pairRepo: Repository<PairEntity>,
+
     @InjectRepository(PlayerProgressEntity)
-    private playerProgressRepo: Repository<PlayerProgressEntity>,
+    private readonly progressRepo: Repository<PlayerProgressEntity>,
+
     @InjectRepository(PlayerAnswerEntity)
-    private playerAnswerRepo: Repository<PlayerAnswerEntity>,
+    private readonly answerRepo: Repository<PlayerAnswerEntity>,
+
+    @InjectRepository(PairQuestionEntity)
+    private readonly pairQuestionRepo: Repository<PairQuestionEntity>,
+
     @InjectRepository(QuizQuestionEntity)
-    private quizQuestionRepo: Repository<QuizQuestionEntity>,
+    private readonly questionRepo: Repository<QuizQuestionEntity>,
+
     @InjectRepository(UserEntity)
-    private userRepo: Repository<UserEntity>,
+    private readonly userRepo: Repository<UserEntity>,
   ) {}
 
-  async savePair(pair: PairEntity): Promise<PairEntity> {
+  async findActiveOrPendingGameByUser(
+    userId: string,
+  ): Promise<PairEntity | null> {
+    return this.pairRepo.findOne({
+      where: [
+        {
+          firstPlayer: { id: userId },
+          status: In([GameStatuses.Active, GameStatuses.PendingSecondPlayer]),
+        },
+        { secondPlayer: { id: userId }, status: GameStatuses.Active },
+      ],
+      relations: [
+        'firstPlayer',
+        'secondPlayer',
+        'progresses',
+        'progresses.player',
+        'progresses.answers',
+        'progresses.answers.question',
+        'questions',
+        'questions.question',
+      ],
+    });
+  }
+
+  async findPendingByFirstPlayer(userId: string): Promise<PairEntity | null> {
+    return this.pairRepo.findOne({
+      where: {
+        firstPlayer: { id: userId },
+        status: GameStatuses.PendingSecondPlayer,
+      },
+      relations: [
+        'firstPlayer',
+        'progresses',
+        'progresses.player',
+        'progresses.answers',
+        'progresses.answers.question',
+        'questions',
+        'questions.question',
+      ],
+    });
+  }
+
+  async createOrJoinPair(userId: string): Promise<PairEntity> {
+    const user = await this.userRepo.findOneBy({ id: userId });
+    if (!user) throw new NotFoundException('User not found');
+
+    const existingGame = await this.findActiveOrPendingGameByUser(userId);
+    if (existingGame)
+      throw new ForbiddenException('User already in active game');
+
+    // Проверка pending своей игры
+    const pendingOwn = await this.findPendingByFirstPlayer(userId);
+    if (pendingOwn) return pendingOwn;
+
+    // Подключение к чужой pending игре
+    const pendingOther = await this.pairRepo.findOne({
+      where: {
+        status: GameStatuses.PendingSecondPlayer,
+        secondPlayer: IsNull(),
+      },
+      relations: [
+        'firstPlayer',
+        'progresses',
+        'questions',
+        'questions.question',
+      ],
+    });
+
+    if (!pendingOther) {
+      // Создаем новую игру
+      const pair = this.pairRepo.create({
+        firstPlayer: user,
+        status: GameStatuses.PendingSecondPlayer,
+        pairCreatedDate: new Date(),
+        progresses: [],
+        questions: [],
+      });
+      const savedPair = await this.pairRepo.save(pair);
+
+      const progress = this.progressRepo.create({
+        pair: savedPair,
+        player: user,
+        score: 0,
+        answers: [],
+      });
+      await this.progressRepo.save(progress);
+
+      // Генерация 5 вопросов
+      const questions = await this.questionRepo
+        .createQueryBuilder('q')
+        .where('q.published = true')
+        .orderBy('RANDOM()')
+        .limit(5)
+        .getMany();
+
+      const pairQuestions = questions.map((q, idx) =>
+        this.pairQuestionRepo.create({
+          pair: savedPair,
+          question: q,
+          orderIndex: idx,
+        }),
+      );
+      await this.pairQuestionRepo.save(pairQuestions);
+
+      return this.pairRepo.findOneOrFail({
+        where: { id: savedPair.id },
+        relations: [
+          'firstPlayer',
+          'secondPlayer',
+          'progresses',
+          'progresses.player',
+          'progresses.answers',
+          'progresses.answers.question',
+          'questions',
+          'questions.question',
+        ],
+      });
+    }
+
+    // Подключение второго игрока
+    pendingOther.secondPlayer = user;
+    pendingOther.status = GameStatuses.Active;
+    pendingOther.startGameDate = new Date();
+
+    const progress = this.progressRepo.create({
+      pair: pendingOther,
+      player: user,
+      score: 0,
+      answers: [],
+    });
+    await this.progressRepo.save(progress);
+    pendingOther.progresses = pendingOther.progresses ?? [];
+    pendingOther.progresses.push(progress);
+
+    const savedPending = await this.pairRepo.save(pendingOther);
+
+    return this.pairRepo.findOneOrFail({
+      where: { id: savedPending.id },
+      relations: [
+        'firstPlayer',
+        'secondPlayer',
+        'progresses',
+        'progresses.player',
+        'progresses.answers',
+        'progresses.answers.question',
+        'questions',
+        'questions.question',
+      ],
+    });
+  }
+
+  async savePlayerProgress(progress: PlayerProgressEntity) {
+    return this.progressRepo.save(progress);
+  }
+
+  async savePlayerAnswer(answer: PlayerAnswerEntity) {
+    return this.answerRepo.save(answer);
+  }
+
+  async updatePair(pair: PairEntity) {
     return this.pairRepo.save(pair);
   }
 
-  async savePairQuestions(questions: PairQuestionEntity[]): Promise<void> {
-    await this.pairQuestionRepo.save(questions);
-  }
-
-  async savePlayerProgress(
-    progress: PlayerProgressEntity,
+  async findProgressByIdWithAnswers(
+    progressId: string,
   ): Promise<PlayerProgressEntity> {
-    return this.playerProgressRepo.save(progress);
-  }
-
-  async savePlayerAnswer(
-    answer: PlayerAnswerEntity,
-  ): Promise<PlayerAnswerEntity> {
-    return this.playerAnswerRepo.save(answer);
-  }
-
-  async updatePair(pair: PairEntity): Promise<void> {
-    await this.pairRepo.update(pair.id, pair);
-  }
-
-  async connectToExistingGame(
-    pairId: string,
-    userId: string,
-  ): Promise<PairEntity> {
-    const user = await this.userRepo.findOne({ where: { id: userId } });
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-    const pair: PairEntity | null = await this.pairRepo.findOne({
-      where: { id: pairId },
-      relations: ['firstPlayer', 'secondPlayer'],
+    const result = await this.progressRepo.findOne({
+      where: { id: progressId },
+      relations: ['answers', 'answers.question', 'player'],
     });
-
-    if (!pair) {
-      throw new NotFoundException('Pair not found');
-    }
-    pair.secondPlayer = user;
-    pair.status = GameStatuses.Active;
-    pair.startGameDate = new Date();
-
-    const randomQuestions: QuizQuestionEntity[] = await this.quizQuestionRepo
-      .createQueryBuilder('question')
-      .where('question.published = :published', { published: true })
-      .orderBy('RANDOM()')
-      .limit(5)
-      .getMany();
-
-    const pairQuestions: PairQuestionEntity[] = randomQuestions.map(
-      (question, index) => {
-        const pairQuestion = new PairQuestionEntity();
-        pairQuestion.pair = pair;
-        pairQuestion.question = question;
-        pairQuestion.orderIndex = index;
-        return pairQuestion;
-      },
-    );
-
-    const secondPlayerProgress = new PlayerProgressEntity();
-    secondPlayerProgress.pair = pair;
-    secondPlayerProgress.player = user;
-    secondPlayerProgress.score = 0;
-
-    await this.pairQuestionRepo.save(pairQuestions);
-    await this.playerProgressRepo.save(secondPlayerProgress);
-    await this.pairRepo.save(pair);
-
-    return pair;
+    if (!result)
+      throw new NotFoundException('No progress found with id ' + progressId);
+    return result;
   }
-
-  async createNewGame(userId: string): Promise<PairEntity> {
-    const user = await this.userRepo.findOne({ where: { id: userId } });
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-    const newPair = new PairEntity();
-    newPair.firstPlayer = user;
-    newPair.status = GameStatuses.PendingSecondPlayer;
-
-    const firstPlayerProgress = new PlayerProgressEntity();
-    firstPlayerProgress.pair = newPair;
-    firstPlayerProgress.player = user;
-    firstPlayerProgress.score = 0;
-
-    const savedPair: PairEntity = await this.pairRepo.save(newPair);
-    await this.playerProgressRepo.save(firstPlayerProgress);
-
-    return savedPair;
+  async findProgressByPlayerAndGame(
+    userId: string,
+    gameId: string,
+  ): Promise<PlayerProgressEntity | null> {
+    return this.progressRepo.findOne({
+      where: {
+        pair: { id: gameId },
+        player: { id: userId },
+      },
+      relations: ['player', 'answers', 'answers.question'],
+    });
   }
 }

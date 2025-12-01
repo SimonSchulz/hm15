@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { QuizQuestionEntity } from './entities/quiz-question.entity';
 import { QuizSaController } from './controllers/quiz-sa.controller';
 import { QuizRepository } from './infrastructure/quiz.repository';
 import { CqrsModule } from '@nestjs/cqrs';
@@ -23,6 +22,13 @@ import { PlayerProgressEntity } from './entities/player-progress.entity';
 import { PairGameQuizQueryRepository } from './infrastructure/pair-game-quiz-query.repository';
 import { PairGameQuizRepository } from './infrastructure/pair-game-quiz.repository';
 import { UserEntity } from '../users/infrastructure/entities/user.entity';
+import { QuizQuestionEntity } from './entities/quiz-question.entity';
+import { UserGameStatisticsEntity } from './entities/user-game-statistics.entity';
+import { PairGameQuizStatsRepository } from './infrastructure/pair-game-quiz-stats.repository';
+import { GetMyGamesUseCase } from './application/pair-game/query/get-my-games.use-case';
+import { GetMyStatisticUseCase } from './application/pair-game/query/get-my-statistic.use-case';
+import { GetGameQueryRepository } from './infrastructure/get-game-query.repository';
+import { GetUsersTopQueryHandler } from './application/pair-game/query/get-users-top.use-case';
 @Module({
   imports: [
     CqrsModule,
@@ -34,6 +40,7 @@ import { UserEntity } from '../users/infrastructure/entities/user.entity';
       PlayerAnswerEntity,
       PlayerProgressEntity,
       UserEntity,
+      UserGameStatisticsEntity,
     ]),
   ],
 
@@ -49,10 +56,15 @@ import { UserEntity } from '../users/infrastructure/entities/user.entity';
     GetQuizQuestionByIdUseCase,
     GetCurrentGameUseCase,
     GetGameByIdUseCase,
+    GetMyGamesUseCase,
+    GetMyStatisticUseCase,
+    GetUsersTopQueryHandler,
     ConnectToGameUseCase,
     SubmitAnswerUseCase,
     PairGameQuizQueryRepository,
     PairGameQuizRepository,
+    PairGameQuizStatsRepository,
+    GetGameQueryRepository,
   ],
 })
 export class QuizModule {}

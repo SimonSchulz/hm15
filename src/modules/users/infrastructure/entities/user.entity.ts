@@ -5,9 +5,12 @@ import {
   CreateDateColumn,
   OneToOne,
   JoinColumn,
+  OneToMany,
 } from 'typeorm';
 import { EmailConfirmationEntity } from './email-confirmation.entity';
 import { PasswordRecoveryEntity } from './password-recovery.entity';
+import { PlayerProgressEntity } from '../../../quizgame/entities/player-progress.entity';
+import { UserGameStatisticsEntity } from 'src/modules/quizgame/entities/user-game-statistics.entity';
 
 @Entity('users')
 export class UserEntity {
@@ -39,4 +42,7 @@ export class UserEntity {
   })
   @JoinColumn()
   passwordRecovery: PasswordRecoveryEntity = new PasswordRecoveryEntity();
+
+  @OneToOne(() => UserGameStatisticsEntity, (stats) => stats.user)
+  statistics?: UserGameStatisticsEntity;
 }

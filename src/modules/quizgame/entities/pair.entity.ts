@@ -1,3 +1,4 @@
+// pair.entity.ts
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -7,10 +8,10 @@ import {
   OneToMany,
   JoinColumn,
 } from 'typeorm';
-import { PairQuestionEntity } from './pair-question.entity';
-import { PlayerProgressEntity } from './player-progress.entity';
-import { GameStatuses } from '../dto/game-statuses.enum';
 import { UserEntity } from '../../users/infrastructure/entities/user.entity';
+import { PlayerProgressEntity } from './player-progress.entity';
+import { PairQuestionEntity } from './pair-question.entity';
+import { GameStatuses } from '../dto/game-statuses.enum';
 
 @Entity('pairs')
 export class PairEntity {
@@ -33,17 +34,23 @@ export class PairEntity {
   @Column({ name: 'finish_game_date', nullable: true })
   finishGameDate?: Date;
 
-  @ManyToOne(() => UserEntity)
+  @ManyToOne(() => UserEntity, { eager: true })
   @JoinColumn({ name: 'first_player_id' })
   firstPlayer!: UserEntity;
 
-  @ManyToOne(() => UserEntity, { nullable: true })
+  @ManyToOne(() => UserEntity, { nullable: true, eager: true })
   @JoinColumn({ name: 'second_player_id' })
   secondPlayer?: UserEntity;
 
-  @OneToMany(() => PairQuestionEntity, (pq) => pq.pair)
-  questions!: PairQuestionEntity[];
-
-  @OneToMany(() => PlayerProgressEntity, (pp) => pp.pair)
+  @OneToMany(() => PlayerProgressEntity, (pp) => pp.pair, {
+    cascade: true,
+    eager: true,
+  })
   progresses!: PlayerProgressEntity[];
+
+  @OneToMany(() => PairQuestionEntity, (pq) => pq.pair, {
+    cascade: true,
+    eager: true,
+  })
+  questions!: PairQuestionEntity[];
 }

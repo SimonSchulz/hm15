@@ -2,38 +2,35 @@ import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { ForbiddenException } from '@nestjs/common';
 import { PairEntity } from '../../../entities/pair.entity';
 import { PairGameQuizRepository } from '../../../infrastructure/pair-game-quiz.repository';
-import { PairGameQuizQueryRepository } from '../../../infrastructure/pair-game-quiz-query.repository';
-import { RequestDataEntity } from '../../../../../core/dto/request.data.entity';
 
 export class ConnectToGameCommand {
-  constructor(public readonly user: RequestDataEntity) {}
+  constructor(public readonly userId: string) {}
 }
 
 @CommandHandler(ConnectToGameCommand)
 export class ConnectToGameUseCase
   implements ICommandHandler<ConnectToGameCommand, PairEntity>
 {
-  constructor(
-    private readonly repo: PairGameQuizRepository,
-    private readonly queryRepo: PairGameQuizQueryRepository,
-  ) {}
+  constructor(private readonly repo: PairGameQuizRepository) {}
 
   public async execute(command: ConnectToGameCommand): Promise<PairEntity> {
-    const { user } = command;
-
-    const currentGame: PairEntity | null =
-      await this.queryRepo.findCurrentUserGame(user.userId);
-    if (currentGame) {
-      throw new ForbiddenException('User already in active or pending game');
+    // Проверка: не должен подключаться к новой игре, если уже есть активная или ожидающая подключение
+    const activeGame = await this.repo.findActiveOrPendingGameByUser(
+      command.userId,
+    );
+    if (activeGame) {
+      throw new ForbiddenException('User already in active game');
     }
 
-    const pendingPair: PairEntity | null =
-      await this.queryRepo.findPendingPair();
-
-    if (pendingPair) {
-      return await this.repo.connectToExistingGame(pendingPair.id, user.userId);
-    } else {
-      return await this.repo.createNewGame(user.userId);
+    // Если у пользователя уже есть игра в статусе PendingSecondPlayer как firstPlayer - вернуть её
+    const pendingGame = await this.repo.findPendingByFirstPlayer(
+      command.userId,
+    );
+    if (pendingGame) {
+      return pendingGame;
     }
+
+    // Создать новую игру или присоединиться к существующей ожидающей
+    return await this.repo.createOrJoinPair(command.userId);
   }
 }

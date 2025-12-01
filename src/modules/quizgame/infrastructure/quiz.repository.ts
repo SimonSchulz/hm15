@@ -1,6 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, Repository } from 'typeorm';
-import { QuizQuestionEntity } from '../entities/quiz-question.entity';
 import { PaginatedViewDto } from '../../../core/dto/base.paginated.view-dto';
 import { QuestionDTO } from '../dto/question.input-dto';
 import {
@@ -8,6 +7,7 @@ import {
   QuizQuestionsQueryParams,
 } from '../dto/questions-query-params';
 import { QuizQuestionViewDto } from '../dto/questions.view-dto';
+import { QuizQuestionEntity } from '../entities/quiz-question.entity';
 @Injectable()
 export class QuizRepository {
   private readonly repo: Repository<QuizQuestionEntity>;
@@ -25,16 +25,30 @@ export class QuizRepository {
   }
 
   async update(id: string, data: QuestionDTO) {
-    await this.repo.update(id, data);
-    return this.repo.findOne({ where: { id } });
+    const entity = await this.repo.findOne({ where: { id } });
+    if (!entity) throw new NotFoundException(`Entity with id ${id} not found`);
+
+    entity.body = data.body;
+    entity.correctAnswers = data.correctAnswers;
+    entity.updatedAt = new Date();
+
+    return this.repo.save(entity);
   }
 
-  async publish(id: string, published: boolean): Promise<boolean> {
-    const result = await this.repo.update(id, { published: published });
-    return !!result.affected;
+  async publish(id: string, published: boolean) {
+    const entity = await this.repo.findOne({ where: { id } });
+    if (!entity) throw new NotFoundException();
+
+    entity.published = published;
+    entity.updatedAt = new Date();
+
+    await this.repo.save(entity);
+    return true;
   }
 
   async delete(id: string): Promise<boolean> {
+    const entity = await this.repo.findOne({ where: { id } });
+    if (!entity) throw new NotFoundException();
     const result = await this.repo.delete(id);
     return !!result.affected;
   }
@@ -73,6 +87,8 @@ export class QuizRepository {
     });
   }
   async findById(id: string) {
-    return this.repo.findOne({ where: { id } });
+    const entity = await this.repo.findOne({ where: { id } });
+    if (!entity) throw new NotFoundException(`Entity with id ${id} not found`);
+    return entity;
   }
 }

@@ -18,7 +18,7 @@ export class UniversalExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const res = ctx.getResponse<Response>();
-
+    console.log(exception);
     const status =
       exception instanceof HttpException
         ? exception.getStatus()

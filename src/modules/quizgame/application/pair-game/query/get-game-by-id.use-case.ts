@@ -2,6 +2,7 @@ import { QueryHandler, IQueryHandler } from '@nestjs/cqrs';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PairEntity } from '../../../entities/pair.entity';
 import { PairGameQuizQueryRepository } from '../../../infrastructure/pair-game-quiz-query.repository';
+
 export class GetGameByIdQuery {
   constructor(
     public readonly gameId: string,

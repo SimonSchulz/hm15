@@ -1,3 +1,4 @@
+// player-progress.entity.ts
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -15,17 +16,21 @@ export class PlayerProgressEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @ManyToOne(() => PairEntity, (pair) => pair.progresses)
+  @ManyToOne(() => PairEntity, (pair) => pair.progresses, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'pair_id' })
   pair!: PairEntity;
 
-  @ManyToOne(() => UserEntity)
+  @ManyToOne(() => UserEntity, { eager: true })
   @JoinColumn({ name: 'player_id' })
   player!: UserEntity;
 
   @Column({ default: 0 })
   score!: number;
 
-  @OneToMany(() => PlayerAnswerEntity, (answer) => answer.progress)
+  @OneToMany(() => PlayerAnswerEntity, (answer) => answer.progress, {
+    cascade: true,
+  })
   answers!: PlayerAnswerEntity[];
 }
